@@ -214,7 +214,17 @@ Native runtime validation on 27 November 2026 (source commit `48c2a50`):
 | Windows x86-64 MSVC, Rust 1.99.1 | 424 tests passed; release build and executable launch passed |
 | Linux x86-64, Rust 1.99.0, RTX 3070, CUDA 13.0 | 426 tests passed; CUDA-required release build and GPU/CPU cache byte equivalence passed |
 
-Windows CUDA and multi-GPU runtime operation were not independently validated.
+The distributed v0.1.0 Windows CUDA package was additionally validated offline
+on 27 November 2026 using an NVIDIA GeForce RTX 4070 (12 GB), driver 591.74,
+and its bundled CUDA 13 runtime. All 18 validation checks passed on a synthetic
+10,007-candidate dictionary, including GPU execution and CPU fallback for NTLM
+and CloudAP, byte-identical unsorted and sorted NTLM indexes, successful known-answer
+NTLM lookup, byte-identical CloudAP v1/v2 caches and v2 ordinal sidecars, and
+CloudAP dictionary-binding verification.
+
+All four release packages passed GitHub Actions build and packaging checks.
+Multi-GPU runtime operation and complete CloudAP target recovery were not covered
+by this Windows validation.
 The GitHub Actions workflow targets Ubuntu 24.04 and Windows Server 2025.
 Historical performance measurements below refer to earlier development builds.
 
