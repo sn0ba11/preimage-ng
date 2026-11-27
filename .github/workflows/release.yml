@@ -32,13 +32,32 @@ jobs:
           ref: ${{ inputs.tag || github.ref_name }}
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
-      - name: Install CUDA toolkit
-        if: matrix.cuda
-        uses: Jimver/cuda-toolkit@1a3c14e26833ccf292b268f9a790fb47dea7b2da # v0.2.28
+      - name: Install CUDA toolkit (Linux)
+        if: matrix.cuda && matrix.platform == 'linux'
+        uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
         with:
           cuda: '12.8.1'
           method: network
-          sub-packages: '["nvcc", "cudart", "cudart_dev"]'
+          sub-packages: '["nvcc", "cudart", "cudart-dev"]'
+          use-github-cache: 'false'
+          use-local-cache: 'false'
+      - name: Install CUDA toolkit (Windows)
+        if: matrix.cuda && matrix.platform == 'windows'
+        uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
+        with:
+          cuda: '12.8.1'
+          method: network
+          sub-packages: '["nvcc", "cudart"]'
+          use-github-cache: 'false'
+          use-local-cache: 'false'
+      - name: Configure MSVC for CUDA
+        if: matrix.cuda && matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $cl = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\cl.exe' | Select-Object -First 1
+          if (-not $cl) { throw "MSVC compiler not found" }
+          Split-Path $cl | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build and test
         shell: bash
         run: |
