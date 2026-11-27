@@ -38,6 +38,7 @@ and opt-in IDX2 and compact NTLM CIDX3/ZDIC3 storage formats. See [compact NTLM 
 
 - [This fork](#this-fork)
 - [Features at a glance](#features-at-a-glance)
+- [Quick start](#quick-start)
 - [Measured performance](#measured-performance)
 - [Storage savings](#storage-savings)
 - [Platform validation](#platform-validation)
@@ -55,6 +56,65 @@ and opt-in IDX2 and compact NTLM CIDX3/ZDIC3 storage formats. See [compact NTLM 
 - [Compatibility](#compatibility)
 - [Development](#development)
 - [License](#license)
+
+## Quick start
+
+Download a package for your operating system from the
+[releases page](https://github.com/sn0ba11/preimage-ng/releases), when available,
+or follow [Build and install](#build-and-install) to build from source.
+Extract the executable into a working directory and open a terminal there.
+The commands below assume `preimage` is on your PATH. Otherwise use
+`./preimage` on Linux or `.\preimage.exe` in Windows PowerShell.
+
+### 1. Prepare your dictionary
+
+Create a folder named `wordlists` and put your `dictionary.txt` inside it.
+Use one candidate per line. For this demonstration, include the word
+`password` on its own line.
+
+Your directory should look like this:
+
+```text
+preimage-ng/
+  preimage          (preimage.exe on Windows)
+  wordlists/
+    dictionary.txt
+```
+
+### 2. Create and sort an index
+
+This example uses NTLM. Run these commands from the working directory:
+
+```sh
+preimage create -a ntlm -w wordlists/dictionary.txt -o ntlm.idx
+preimage sort ntlm.idx
+preimage check ntlm.idx
+```
+
+The index is now ready to search. Index creation and sorting only need to be
+done once for an unchanged dictionary. Keep the original dictionary: the
+index contains offsets into its exact contents. Do not edit, reorder or
+change its line endings after indexing. Do not interrupt sorting.
+
+### 3. Look up a hash
+
+```sh
+preimage search -a ntlm -c ntlm.idx -d wordlists/dictionary.txt 8846f7eaee8fb117ad06bdd830b7586c
+```
+
+The example NTLM hash corresponds to `password`. If that candidate is in the
+dictionary, the lookup returns it. Replace the example hash with your own
+authorised target. A hash that has no matching candidate cannot be recovered
+from this index.
+
+### 4. Search again without rebuilding
+
+Reuse the same index and dictionary for subsequent NTLM hashes. For other
+algorithms, run `preimage list` and build an index with the corresponding
+algorithm name. See [Default search config](#default-search-config) for
+shorter search commands, [Indexing a folder](#indexing-a-folder) for multiple
+wordlists, and [compact NTLM storage](https://github.com/sn0ba11/preimage-ng/blob/main/docs/COMPACT_NTLM.md)
+for a compressed database.
 
 ## Measured performance
 
