@@ -1,0 +1,4 @@
+# Reference indexes contain byte offsets into the exact dictionary fixture.
+preimage/tests/test_data/words.txt -text
+preimage/tests/test_data/*.idx -text
+preimage/tests/test_data/cloudap33700_words.txt -text
