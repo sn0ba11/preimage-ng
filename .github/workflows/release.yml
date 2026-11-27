@@ -84,10 +84,13 @@ jobs:
           else
             target/release/preimage --help
           fi
+      - name: Install Linux packaging dependency
+        if: matrix.cuda && matrix.platform == 'linux'
+        run: sudo apt-get install -y patchelf
       - name: Package
         shell: python
         run: |
-          import os, pathlib, shutil, tarfile, zipfile
+          import os, pathlib, shutil, tarfile, zipfile, hashlib, io, urllib.request, subprocess
           tag = os.environ["RELEASE_TAG"]
           platform = os.environ["PLATFORM"]
           cuda = os.environ["CUDA_BUILD"] == "true"
@@ -99,9 +102,40 @@ jobs:
           shutil.copy2(pathlib.Path("target/release") / exe, stage / exe)
           for file in ("README.md", "LICENSE-APACHE", "LICENSE-MIT", "preimage/LICENSE-HASHCAT-MIT"):
               shutil.copy2(file, stage / pathlib.Path(file).name)
+          if cuda:
+              base = "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/"
+              if platform == "windows":
+                  url = base + "windows-x86_64/cuda_cudart-windows-x86_64-13.0.96-archive.zip"
+                  digest = "a2ed875f9997aa24904fb70cc9db3acd9308433cde99bc8e63ec1271c9da31b4"
+              else:
+                  url = base + "linux-x86_64/cuda_cudart-linux-x86_64-12.8.90-archive.tar.xz"
+                  digest = "8d566b5fe745c46842dc16945cf36686227536decd2302c372be86da37faca68"
+              with urllib.request.urlopen(url, timeout=120) as response:
+                  data = response.read()
+              assert hashlib.sha256(data).hexdigest() == digest, "CUDA runtime checksum mismatch"
+              if platform == "windows":
+                  with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                      dlls = [n for n in archive.namelist() if pathlib.PurePosixPath(n).name.lower() == "cudart64_13.dll"]
+                      licenses = [n for n in archive.namelist() if pathlib.PurePosixPath(n).name == "LICENSE"]
+                      assert len(dlls) == len(licenses) == 1
+                      (stage / "cudart64_13.dll").write_bytes(archive.read(dlls[0]))
+                      (stage / "LICENSE-NVIDIA-CUDA.txt").write_bytes(archive.read(licenses[0]))
+              else:
+                  with tarfile.open(fileobj=io.BytesIO(data), mode="r:xz") as archive:
+                      libs = [m for m in archive.getmembers() if m.isfile() and pathlib.PurePosixPath(m.name).name == "libcudart.so.12.8.90"]
+                      licenses = [m for m in archive.getmembers() if m.isfile() and pathlib.PurePosixPath(m.name).name == "LICENSE"]
+                      assert len(libs) == len(licenses) == 1
+                      (stage / "libcudart.so.12").write_bytes(archive.extractfile(libs[0]).read())
+                      (stage / "LICENSE-NVIDIA-CUDA.txt").write_bytes(archive.extractfile(licenses[0]).read())
+                  subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", str(stage / exe)], check=True)
+              clean_env = dict(os.environ)
+              clean_env.pop("LD_LIBRARY_PATH", None)
+              if platform == "windows":
+                  clean_env["PATH"] = os.pathsep.join(p for p in clean_env.get("PATH", "").split(os.pathsep) if "nvidia gpu computing toolkit" not in p.lower())
+              subprocess.run([str((stage / exe).resolve()), "--help"], env=clean_env, check=True)
           (stage / "INSTALL.txt").write_text(
               "Extract the archive and run preimage --help (preimage.exe on Windows).\n"
-              + (f"CUDA build: install NVIDIA CUDA Toolkit {('13.0' if platform == 'windows' else '12.8')} runtime libraries and a compatible driver; ensure libraries are on the loader search path. GPU execution is not tested on hosted CI.\n" if cuda else "CPU build: no CUDA toolkit needed.\n")
+              + (f"CUDA build: the NVIDIA CUDA {('13.0' if platform == 'windows' else '12.8')} runtime is bundled; install a compatible NVIDIA driver and keep the bundled runtime beside the executable. No toolkit is required. GPU execution is not tested on hosted CI.\n" if cuda else "CPU build: no CUDA toolkit needed.\n")
               + ("Linux build: Ubuntu 24.04 or compatible glibc system.\n" if platform == "linux" else "Windows x64; Microsoft Visual C++ runtime may be required.\n"),
               encoding="utf-8")
           if platform == "windows":
