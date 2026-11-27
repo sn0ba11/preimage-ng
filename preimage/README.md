@@ -147,14 +147,16 @@ original dictionary and limits byte offsets to 40 bits.
 
 ## Platform validation
 
-This is a development snapshot. The documented CPU build validation is on
-64-bit Linux. The GitHub Actions workflow targets Ubuntu 24.04 and Windows
-Server 2025 and is configured to run formatting, all-feature workspace tests
-and Clippy. Workflow configuration alone does not establish a successful run.
+Native runtime validation on 27 November 2026 (source commit `48c2a50`):
 
-Windows runtime and NVIDIA CUDA runtime validation of this published snapshot
-have not been independently established. Historical GPU measurements documented
-below refer to an earlier development build, not validation of this snapshot.
+| Platform | Validation |
+| --- | --- |
+| Windows x86-64 MSVC, Rust 1.99.1 | 424 tests passed; release build and executable launch passed |
+| Linux x86-64, Rust 1.99.0, RTX 3070, CUDA 13.0 | 426 tests passed; CUDA-required release build and GPU/CPU cache byte equivalence passed |
+
+Windows CUDA and multi-GPU runtime operation were not independently validated.
+The GitHub Actions workflow targets Ubuntu 24.04 and Windows Server 2025.
+Historical performance measurements below refer to earlier development builds.
 
 Use trusted, immutable input files and keep backups before sorting or replacing
 datasets.
