@@ -1,0 +1,15 @@
+/target/
+*.idx
+*.idx2
+*.cidx
+*.zdict
+*.pim
+*.pim.part
+*.pim.ord
+!preimage/tests/test_data/*.idx
+benchmark_data/
+*.pem
+.env
+.env.*
+*.log
+.DS_Store

@@ -1,0 +1,5 @@
+# Preimage NG fork. This file is part of a modified distribution of upstream Preimage.
+
+[workspace]
+members = ["allthehashes", "preimage"]
+resolver = "2"
