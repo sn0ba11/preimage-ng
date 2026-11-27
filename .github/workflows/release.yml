@@ -46,8 +46,7 @@ jobs:
         uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
         with:
           cuda: '13.0.2'
-          method: network
-          sub-packages: '["nvcc", "cudart"]'
+          method: local
           use-github-cache: 'false'
           use-local-cache: 'false'
       - name: Configure MSVC for CUDA
