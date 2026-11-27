@@ -1,0 +1,126 @@
+name: Release packages
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        default: v0.1.0
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux, cuda: false}
+          - {os: windows-2025, platform: windows, cuda: false}
+          - {os: ubuntu-24.04, platform: linux, cuda: true}
+          - {os: windows-2025, platform: windows, cuda: true}
+    runs-on: ${{ matrix.os }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      CUDA_BUILD: ${{ matrix.cuda }}
+      PLATFORM: ${{ matrix.platform }}
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Install CUDA toolkit
+        if: matrix.cuda
+        uses: Jimver/cuda-toolkit@1a3c14e26833ccf292b268f9a790fb47dea7b2da # v0.2.28
+        with:
+          cuda: '12.8.1'
+          method: network
+          sub-packages: '["nvcc", "cudart", "cudart_dev"]'
+      - name: Build and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$CUDA_BUILD" == true ]]; then
+            export PREIMAGE_REQUIRE_CUDA=1
+            if [[ "$PLATFORM" == windows ]]; then
+              export NVCC="$(cygpath -w "$(command -v nvcc)")"
+              export PATH="$(dirname "$(command -v nvcc)"):$PATH"
+            else
+              export NVCC="$(command -v nvcc)"
+              export LD_LIBRARY_PATH="$(dirname "$NVCC")/../lib64:${LD_LIBRARY_PATH:-}"
+            fi
+          else
+            unset NVCC PREIMAGE_REQUIRE_CUDA
+            if command -v nvcc >/dev/null; then
+              echo "Unexpected CUDA compiler on CPU runner"; exit 1
+            fi
+          fi
+          export RUSTFLAGS="--remap-path-prefix=$(pwd)=/src"
+          cargo +stable test --workspace --all-features --locked
+          cargo +stable build --release --workspace --locked
+          if [[ "$PLATFORM" == windows ]]; then
+            target/release/preimage.exe --help
+          else
+            target/release/preimage --help
+          fi
+      - name: Package
+        shell: python
+        run: |
+          import os, pathlib, shutil, tarfile, zipfile
+          tag = os.environ["RELEASE_TAG"]
+          platform = os.environ["PLATFORM"]
+          cuda = os.environ["CUDA_BUILD"] == "true"
+          assert tag.startswith("v") and all(c.isalnum() or c in ".-" for c in tag)
+          name = f"preimage-ng-{tag}-{platform}-x64" + ("-cuda" if cuda else "")
+          stage = pathlib.Path(name)
+          stage.mkdir()
+          exe = "preimage.exe" if platform == "windows" else "preimage"
+          shutil.copy2(pathlib.Path("target/release") / exe, stage / exe)
+          for file in ("README.md", "LICENSE-APACHE", "LICENSE-MIT", "preimage/LICENSE-HASHCAT-MIT"):
+              shutil.copy2(file, stage / pathlib.Path(file).name)
+          (stage / "INSTALL.txt").write_text(
+              "Extract the archive and run preimage --help (preimage.exe on Windows).\n"
+              + ("CUDA build: install NVIDIA CUDA Toolkit 12.8 runtime libraries and a compatible driver; ensure libraries are on the loader search path. GPU execution is not tested on hosted CI.\n" if cuda else "CPU build: no CUDA toolkit needed.\n")
+              + ("Linux build: Ubuntu 24.04 or compatible glibc system.\n" if platform == "linux" else "Windows x64; Microsoft Visual C++ runtime may be required.\n"),
+              encoding="utf-8")
+          if platform == "windows":
+              with zipfile.ZipFile(name + ".zip", "w", zipfile.ZIP_DEFLATED) as z:
+                  for f in stage.iterdir():
+                      z.write(f, f"{name}/{f.name}")
+          else:
+              with tarfile.open(name + ".tar.gz", "w:gz") as t:
+                  t.add(stage, arcname=name)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package-${{ matrix.platform }}-${{ matrix.cuda }}
+          path: |
+            preimage-ng-*.zip
+            preimage-ng-*.tar.gz
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: packages
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd packages
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 4
+          sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release view "$RELEASE_TAG"
+          gh release upload "$RELEASE_TAG" *.zip *.tar.gz SHA256SUMS.txt
