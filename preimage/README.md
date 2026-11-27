@@ -30,7 +30,7 @@ and opt-in IDX2 and compact NTLM CIDX3/ZDIC3 storage formats. See [compact NTLM 
 | Parallel indexing | Deterministic, multi-threaded index creation |
 | Memory-bounded sorting | External merge sort for indexes larger than available sort memory |
 | Folder ingest | Combined dictionaries or separate indexes with generated configuration |
-| Storage formats | Legacy V1 compatibility, optional IDX2 and [compact NTLM formats](https://github.com/sn0ba11/preimage-ng/blob/main/docs/COMPACT_NTLM.md) |
+| Storage formats | 38.54% measured total NTLM database savings; legacy V1 compatibility, optional IDX2 and [compact NTLM formats](https://github.com/sn0ba11/preimage-ng/blob/main/docs/COMPACT_NTLM.md) |
 | CloudAP | Resumable, incremental cache generation with optional NVIDIA CUDA acceleration |
 | Rust library and CLI | 58 hash and checksum algorithms, with extensible library interfaces |
 
@@ -39,6 +39,7 @@ and opt-in IDX2 and compact NTLM CIDX3/ZDIC3 storage formats. See [compact NTLM 
 - [This fork](#this-fork)
 - [Features at a glance](#features-at-a-glance)
 - [Measured performance](#measured-performance)
+- [Storage savings](#storage-savings)
 - [Platform validation](#platform-validation)
 - [How it works](#how-it-works)
 - [Build and install](#build-and-install)
@@ -113,6 +114,36 @@ and the tested lookups returned identical results.
   dictionary candidate, then reuse those derived keys against future CacheData
   targets. Folder builds are per-wordlist, resumable, and incremental; completed
   caches are skipped on restart.
+
+## Storage savings
+
+**38.54% less total NTLM database storage** in the measured 10-million-candidate
+SecLists comparison using CIDX3 + ZDIC3 instead of a legacy V1 index and plaintext
+dictionary.
+
+| Component | Legacy V1 | CIDX3 + ZDIC3 | Storage reduction |
+| --- | ---: | ---: | ---: |
+| Index | 140.00 MB | 80.68 MB | **42.37%** |
+| Dictionary | 94.46 MB | 63.42 MB | **32.86%** |
+| Total | 234.46 MB | 144.10 MB | **38.54%** |
+
+Sizes use decimal MB and are rounded. The measured configuration used 256 KiB
+chunks, Zstandard level 9 and stride 16. Compression savings depend on dictionary
+content and settings. In that comparison, compact construction took 4.417 s
+versus 1.088 s for legacy creation and sorting; first-lookup latency was higher.
+See the [compact NTLM benchmark and format details](https://github.com/sn0ba11/preimage-ng/blob/main/docs/COMPACT_NTLM.md) for methodology,
+lookup timings and migration instructions.
+
+Other opt-in formats reduce storage independently:
+
+| Format | Legacy record | Compact record | Record-size reduction |
+| --- | ---: | ---: | ---: |
+| IDX2 | 14 bytes | 13 bytes | 7.14% |
+| CloudAP PIM v2 | 38 bytes | 32 bytes | 15.79% |
+
+These are per-record reductions, excluding headers and metadata. PIM v2 also
+requires an ordinal sidecar and the original dictionary; IDX2 retains the
+original dictionary and limits byte offsets to 40 bits.
 
 ## Platform validation
 
