@@ -23,12 +23,45 @@ It retains support for the original on-disk index format and adds faster paralle
 indexing, external-merge sorting, folder ingest, CloudAP/33700 cache generation,
 and opt-in IDX2 and compact NTLM CIDX3/ZDIC3 storage formats. See [compact NTLM documentation](https://github.com/sn0ba11/preimage-ng/blob/main/docs/COMPACT_NTLM.md) for CIDX3/ZDIC3 layout and migration.
 
-This is a development snapshot. CPU builds are exercised on 64-bit Linux.
-The workflow also targets 64-bit Windows. Windows runtime and NVIDIA CUDA require
-separate validation. Use trusted, immutable input files and keep backups before
-sorting or replacing datasets.
+## Features at a glance
 
-### Measured performance
+| Capability | Description |
+| --- | --- |
+| Parallel indexing | Deterministic, multi-threaded index creation |
+| Memory-bounded sorting | External merge sort for indexes larger than available sort memory |
+| Folder ingest | Combined dictionaries or separate indexes with generated configuration |
+| Storage formats | Legacy V1 compatibility, optional IDX2 and [compact NTLM formats](https://github.com/sn0ba11/preimage-ng/blob/main/docs/COMPACT_NTLM.md) |
+| CloudAP | Resumable, incremental cache generation with optional NVIDIA CUDA acceleration |
+| Rust library and CLI | 58 hash and checksum algorithms, with extensible library interfaces |
+
+## Contents
+
+- [This fork](#this-fork)
+- [Features at a glance](#features-at-a-glance)
+- [Measured performance](#measured-performance)
+- [Platform validation](#platform-validation)
+- [How it works](#how-it-works)
+- [Build and install](#build-and-install)
+- [Command line](#command-line)
+  - [Default search config](#default-search-config)
+  - [Indexing a folder](#indexing-a-folder)
+- [CloudAP / Hashcat mode 33700 acceleration](#cloudap--hashcat-mode-33700-acceleration)
+  - [Build one dictionary](#build-one-dictionary)
+  - [Build a folder incrementally](#build-a-folder-incrementally)
+  - [Search a CloudAP / Hashcat 33700 target](#search-a-cloudap--hashcat-33700-target)
+- [Library](#library)
+- [Input and storage requirements](#input-and-storage-requirements)
+- [Compatibility](#compatibility)
+- [Development](#development)
+- [License](#license)
+
+## Measured performance
+
+**Historical benchmark highlights:** 4.46× faster MD5 index creation, 5.13× faster
+NTLM index creation and 46.2× faster sorting at a 64 MiB memory budget.
+In-memory sorting and lookup performance were effectively unchanged.
+These measurements are from an earlier development build, not a fresh benchmark
+of the published snapshot.
 
 The figures below are from release builds of upstream commit `066dce2` and
 an earlier development build of Preimage NG, run on the same Intel Core i5-14600T system
@@ -80,6 +113,21 @@ and the tested lookups returned identical results.
   dictionary candidate, then reuse those derived keys against future CacheData
   targets. Folder builds are per-wordlist, resumable, and incremental; completed
   caches are skipped on restart.
+
+## Platform validation
+
+This is a development snapshot. The documented CPU build validation is on
+64-bit Linux. The GitHub Actions workflow targets Ubuntu 24.04 and Windows
+Server 2025 and is configured to run formatting, all-feature workspace tests
+and Clippy. Workflow configuration alone does not establish a successful run.
+
+Windows runtime and NVIDIA CUDA runtime validation of this published snapshot
+have not been independently established. Historical GPU measurements documented
+below refer to an earlier development build, not validation of this snapshot.
+
+Use trusted, immutable input files and keep backups before sorting or replacing
+datasets.
+
 ## How it works
 
 A wordlist is arbitrary bytes separated by `\n`. For each word, `preimage` records a
